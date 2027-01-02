@@ -97,6 +97,7 @@ final class CameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
 
     private func expose() {
         let (m, i, sh, f, k, e) = (manual, iso, shutter, focus, kelvin, ev)
+        let digital = cam.kind == .ccd || cam.kind == .sim || cam.kind == .camcorder
         let balance = (cam.kind == .super8 || cam.kind == .cine) ? LabStock.all[reel.name]?.kelvin : nil
         queue.async {
             guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
@@ -120,7 +121,7 @@ final class CameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
                     g.redGain = min(max(g.redGain, 1), top); g.greenGain = min(max(g.greenGain, 1), top); g.blueGain = min(max(g.blueGain, 1), top)
                     d.setWhiteBalanceModeLocked(with: g)
                 } else { d.whiteBalanceMode = .continuousAutoWhiteBalance }
-                d.setExposureTargetBias(Float(e))
+                d.setExposureTargetBias(Float(e) - (digital ? 0 : 0.35))
             }
         }
     }

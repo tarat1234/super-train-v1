@@ -5,6 +5,12 @@ static float h(float3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract
 static float noise(float2 p,float s){ float2 i=floor(p),f=fract(p); f=f*f*(3-2*f);
   return mix(mix(h(float3(i,s)),h(float3(i+float2(1,0),s)),f.x),
              mix(h(float3(i+float2(0,1),s)),h(float3(i+1,s)),f.x),f.y)-0.5; }
+static float3 shoulder(float3 c,float knee){
+  float m=max(c.r,max(c.g,c.b));
+  if(m<=knee) return c;
+  float t=knee+(1-knee)*(1-exp(-(m-knee)/(1-knee)));
+  float3 k=c*(t/m);
+  return mix(k,float3(t),smoothstep(0.9f,2.5f,m)*0.6f); }
 kernel void film(texture2d<float,access::sample> src [[texture(0)]],
                  texture2d<float,access::write> dst [[texture(1)]],
                  texture3d<float,access::sample> lut [[texture(2)]],
@@ -20,7 +26,7 @@ kernel void film(texture2d<float,access::sample> src [[texture(0)]],
     float2 q=uv+float2((h(float3(line,p.frame,2))-0.5)*p.soft,0);
     float2 ca=(uv-0.5)*r*r*p.hal;
     float3 c=float3(src.sample(s,q+ca).r,src.sample(s,q).g,src.sample(s,q-ca).b);
-    c=max(c,float3(0))*(1-p.k*0.22*r*r);
+    c=shoulder(max(c,float3(0))*p.sat*(1-p.k*0.22*r*r),p.cross);
     float3 e=select(1.055*pow(c,float3(1/2.4))-0.055,c*12.92,c<=0.0031308);
     float2 g=uv*asp*p.size; float y=dot(e,float3(0.299,0.587,0.114));
     float3 n=float3(noise(g,p.frame),noise(g+17,p.frame+0.3),noise(g+41,p.frame+0.7));
@@ -43,7 +49,7 @@ kernel void film(texture2d<float,access::sample> src [[texture(0)]],
   c+=halo/24.0*float3(1.0,0.35,0.08)*p.hal;
   c*=1-mix(0.35,0.18,p.lens)*r*r*r;                          // lens falloff
   c*=1+noise(float2(p.frame*0.8,5),11)*0.06; // shutter flicker
-  c=max(c,float3(0));
+  c=shoulder(max(c,float3(0))*p.sat,0.5f);
   float3 e;
   if(p.bw>0.5){ // black and white
     float3 x=log2(max(dot(c,float3(p.wr,p.wg,p.wb)),1e-5)/0.18);

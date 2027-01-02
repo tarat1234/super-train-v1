@@ -21,7 +21,7 @@ enum Engine {
         let lab = (cam.kind == .super8 || cam.kind == .cine) ? LabStock.all[reel.name] : nil
         if let st = lab {
             let v = st.v
-            let p = PixelParams(bw: v[0], k: v[1], sat: v[2], warm: v[3], lift: v[4], grain: v[5] * Float(1 + 0.5 * scene.dim),
+            let p = PixelParams(bw: v[0], k: v[1], sat: st.lut == "Ektachrome_100D" ? 0.68 : st.lut == nil ? 0.9 : 0.8, warm: v[3], lift: v[4], grain: v[5] * Float(1 + 0.5 * scene.dim),
                 size: v[6], hal: v[7], soft: v[8], wr: v[9], wg: v[10], wb: v[11], frame: 0,
                 lens: cam.kind == .cine ? 0.8 : 0.3, cross: v[12])
             img = Pixel.shared.run(img, p, lut: st.lut)
@@ -42,7 +42,7 @@ enum Engine {
                 "inputBVector": CIVector(x: 0, y: 0, z: 1 - 0.18 * c, w: 0)])
         }
         if film && dim > 0 {
-            img = img.applyingFilter("CIBloom", parameters: [kCIInputRadiusKey: 9 * s, kCIInputIntensityKey: 0.35 * dim]).cropped(to: box)
+            img = img.applyingFilter("CIBloom", parameters: [kCIInputRadiusKey: 9 * s, kCIInputIntensityKey: 0.18 * dim]).cropped(to: box)
             img = img.applyingFilter("CIColorPolynomial", parameters: [
                 "inputRedCoefficients": CIVector(x: 0.025 * dim, y: 1 - 0.04 * dim, z: 0, w: 0),
                 "inputGreenCoefficients": CIVector(x: 0.04 * dim, y: 1 - 0.05 * dim, z: 0, w: 0),
@@ -63,7 +63,7 @@ enum Engine {
             k.biasVector = CIVector(x: -1.9, y: 0, z: 0, w: 0)
             let glow = blur(k.outputImage!.applyingFilter("CIColorClamp"), 10 * s)
                 .applyingFilter("CIColorMatrix", parameters: [
-                    "inputRVector": CIVector(x: reel.halo * 0.8, y: 0, z: 0, w: 0),
+                    "inputRVector": CIVector(x: reel.halo * 0.5, y: 0, z: 0, w: 0),
                     "inputGVector": CIVector(x: reel.halo * 0.22, y: 0, z: 0, w: 0),
                     "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0)])
             img = glow.applyingFilter("CIScreenBlendMode", parameters: [kCIInputBackgroundImageKey: img])
@@ -80,8 +80,8 @@ enum Engine {
         curve.point0 = CGPoint(x: 0, y: l)
         curve.point1 = CGPoint(x: 0.25, y: 0.25 - c * 0.25 + l * 0.5)
         curve.point2 = CGPoint(x: 0.5, y: 0.5)
-        curve.point3 = CGPoint(x: 0.75, y: 0.75 + c * 0.25)
-        curve.point4 = CGPoint(x: 1, y: 0.97)
+        curve.point3 = CGPoint(x: 0.75, y: 0.74 + c * 0.15)
+        curve.point4 = CGPoint(x: 1, y: 0.94)
         img = curve.outputImage!
         if let k = stock[reel.name] { // each row sums to 1, so greys stay neutral
             img = img.applyingFilter("CIColorMatrix", parameters: [
@@ -90,7 +90,7 @@ enum Engine {
                 "inputBVector": CIVector(x: k[4], y: k[5], z: 1 - k[4] - k[5], w: 0)])
         }
         if let full = tones[reel.name] {
-            let t = full.map { $0 * 0.65 } // shadow colour, highlight colour, hue: each reel's signature
+            let t = full.enumerated().map { i, v in i >= 3 && i < 6 && v > 0 ? v * 0.15 : v * 0.65 } // shadow colour, highlight colour, hue: each reel's signature
             func poly(_ s: Double, _ h: Double) -> CIVector { CIVector(x: s, y: 1 - 2 * s, z: s + h, w: 0) }
             img = img.applyingFilter("CIColorPolynomial", parameters: [
                 "inputRedCoefficients": poly(t[0], t[3]),
@@ -127,12 +127,12 @@ enum Engine {
         }
         let digital = cam.kind == .ccd || cam.kind == .sim || cam.kind == .camcorder
         let freq = digital ? Double(min(box.width, box.height)) / 2 : 900 - reel.grain * 450
-        let finish = PixelParams(bw: 2, k: 0, sat: 0, warm: 0,
+        let finish = PixelParams(bw: 2, k: 0, sat: digital ? 1 : 0.92, warm: 0,
             lift: Float(digital ? 0.035 + 0.08 * scene.dim : 0.012),
             grain: Float(reel.grain * (digital ? 0.04 : 0.11) * (1 + 0.8 * scene.dim)), size: Float(freq),
             hal: cam.kind == .sim ? 0.001 : digital ? 0.004 : Float(cam.soft * 0.0025),
             soft: cam.name == "Tape Handycam" ? 0.004 : cam.kind == .camcorder ? 0.0012 : 0,
-            wr: 0, wg: 0, wb: 0, frame: 0, lens: 0, cross: 0)
+            wr: 0, wg: 0, wb: 0, frame: 0, lens: 0, cross: digital ? 0.82 : 0.45)
         img = Pixel.shared.run(img.cropped(to: box), finish, lut: nil)
         }
         if scene.night && cam.kind == .camcorder { // infrared-style night shot
